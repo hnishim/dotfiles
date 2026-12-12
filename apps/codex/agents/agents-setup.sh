@@ -99,8 +99,9 @@ if data["name"] != expected_name:
 sandbox_mode = data.get("sandbox_mode")
 if sandbox_mode is not None and (not isinstance(sandbox_mode, str) or not sandbox_mode.strip()):
     raise SystemExit("invalid sandbox_mode")
-if "reviewer" in expected_name.lower() and sandbox_mode != "read-only":
-    raise SystemExit("read-only Agent lacks sandbox_mode = read-only")
+if expected_name.lower() == "analyst" or "reviewer" in expected_name.lower():
+    if sandbox_mode != "read-only":
+        raise SystemExit("read-only Agent lacks sandbox_mode = read-only")
 PY
 }
 

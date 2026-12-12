@@ -248,4 +248,16 @@ fi
 grep -Fq 'read-only Agent lacks sandbox_mode = read-only' "$TMP_ROOT/reviewer-guard.log"
 [ ! -e "$reviewer_guard_target" ]
 
+analyst_guard_source="$TMP_ROOT/analyst-guard-source"
+analyst_guard_target="$TMP_ROOT/analyst-guard-target/.codex/agents"
+write_agent_definition "$analyst_guard_source" analyst workspace-write
+if CODEX_AGENTS_SOURCE_DIR_OVERRIDE="$analyst_guard_source" \
+   LOCAL_CODEX_AGENTS_DIR_OVERRIDE="$analyst_guard_target" \
+   /bin/bash "$SETUP" >"$TMP_ROOT/analyst-guard.log" 2>&1; then
+    printf '%s\n' '[FAIL] writable analyst Agent unexpectedly succeeded' >&2
+    exit 1
+fi
+grep -Fq 'read-only Agent lacks sandbox_mode = read-only' "$TMP_ROOT/analyst-guard.log"
+[ ! -e "$analyst_guard_target" ]
+
 printf '%s\n' '[PASS] agents setup root symlink scenarios'
