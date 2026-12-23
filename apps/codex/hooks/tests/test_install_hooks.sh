@@ -81,7 +81,7 @@ setup_status=$?
 set -e
 [ "$setup_status" -ne 0 ]
 
-for name in session_start_repo_refresh.py textlint-boundary.py textlint-pretool-hook.py textlint-posttool-hook.py; do
+for name in session_start_repo_refresh.py linear_completion.py citation_grounding_stop.py textlint-boundary.py textlint-pretool-hook.py textlint-posttool-hook.py; do
     [ -f "$HARNESS_ROOT/hooks/runtime/$name" ]
     [ ! -L "$HARNESS_ROOT/hooks/runtime/$name" ]
 done
@@ -96,12 +96,19 @@ run_install "$home" >"$TMP_ROOT/first.log"
 /usr/bin/python3 -m json.tool "$HARNESS_ROOT/hooks/.runtime/hooks.json" >/dev/null
 /usr/bin/python3 - "$HARNESS_ROOT/hooks/.runtime/hooks.json" "$HARNESS_ROOT/hooks/runtime" <<'PY'
 import json
+import re
 import shlex
 import sys
 from pathlib import Path
 
 config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 runtime = str(Path(sys.argv[2]))
+template = (Path(runtime).parent / "hooks.json.tmpl").read_text(encoding="utf-8")
+assert config == json.loads(template.replace("__HOOKS_RUNTIME__", runtime))
+completion, = [entry for entry in config["hooks"]["PreToolUse"]
+               if "linear_completion.py" in entry["hooks"][0]["command"]]
+for tool in ("mcp__codex_apps__linear_updateissue", "mcp__codex_apps__github_update_issue"):
+    assert re.fullmatch(completion["matcher"], tool), tool
 expected = {
     "SessionStart": [{
         "matcher": "startup|resume",
@@ -112,7 +119,24 @@ expected = {
             "statusMessage": "Refreshing repository remote state",
         }],
     }],
+    "Stop": [{
+        "hooks": [{
+            "type": "command",
+            "command": f"/usr/bin/python3 {shlex.quote(runtime + '/citation_grounding_stop.py')}",
+            "timeout": 40,
+            "statusMessage": "引用元と回答を照合しています",
+        }],
+    }],
     "PreToolUse": [
+        {
+            "matcher": completion["matcher"],
+            "hooks": [{
+                "type": "command",
+                "command": f"/usr/bin/python3 {shlex.quote(runtime + '/linear_completion.py')}",
+                "timeout": 30,
+                "statusMessage": completion["hooks"][0]["statusMessage"],
+            }],
+        },
         {
             "matcher": ".*",
             "hooks": [{
@@ -158,15 +182,14 @@ run_install "$home" >"$TMP_ROOT/first-repeat.log"
 [ "$(stat -f '%p' "$HARNESS_ROOT/hooks/.runtime/hooks.json")" = 100600 ]
 
 /usr/bin/python3 - "$HARNESS_ROOT/hooks/hooks.json.tmpl" <<'PY'
+import json
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
-source = path.read_text(encoding="utf-8")
-old = "Codex session refresh and textlint hooks."
-new = "Updated hooks config for atomic replacement."
-assert old in source
-path.write_text(source.replace(old, new), encoding="utf-8")
+source = json.loads(path.read_text(encoding="utf-8"))
+source["description"] = "Updated hooks config for atomic replacement."
+path.write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
 PY
 run_install "$home" >"$TMP_ROOT/changed-template.log"
 changed_json_inode=$(stat -f '%i' "$HARNESS_ROOT/hooks/.runtime/hooks.json")
@@ -191,6 +214,20 @@ fi
 [ ! -e "$TMP_ROOT/missing-source/hooks" ]
 [ ! -e "$TMP_ROOT/missing-source/hooks.json" ]
 [ ! -e "$TMP_ROOT/missing-source/.runtime/hooks.json" ]
+
+for name in linear_completion.py citation_grounding_stop.py; do
+    incomplete="$TMP_ROOT/missing-$name"
+    mkdir -p "$incomplete"
+    cp -R "$HARNESS_ROOT/hooks/runtime" "$incomplete/"
+    rm "$incomplete/runtime/$name"
+    if run_install_with_source "$incomplete/home" "$incomplete" "$HARNESS_ROOT/hooks/hooks.json.tmpl" >"$incomplete/install.log" 2>&1; then
+        printf '[FAIL] missing %s unexpectedly succeeded\n' "$name" >&2
+        exit 1
+    fi
+    grep -Fq "$name" "$incomplete/install.log"
+    [ ! -e "$incomplete/home" ]
+    [ ! -e "$incomplete/.runtime" ]
+done
 
 invalid="$TMP_ROOT/invalid-template"
 mkdir -p "$invalid/runtime"
