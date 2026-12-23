@@ -12,6 +12,8 @@ from typing import Any
 
 HOOK_FILES = (
     "session_start_repo_refresh.py",
+    "linear_completion.py",
+    "citation_grounding_stop.py",
     "textlint-boundary.py",
     "textlint-pretool-hook.py",
     "textlint-posttool-hook.py",
