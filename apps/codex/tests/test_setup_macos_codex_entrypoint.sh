@@ -112,6 +112,7 @@ setup_scripts=(
     "defaults/defaults-setup.sh"
     "nextdns/nextdns-setup.sh"
     "duti/duti-setup.sh"
+    "apps/search/search-setup.sh"
     "apps/snapzy/snapzy-setup.sh"
     "apps/azookey/azookey-setup.sh"
     "karabiner-elements/karabiner-setup.sh"
